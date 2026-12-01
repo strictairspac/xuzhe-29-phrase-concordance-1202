@@ -18,6 +18,10 @@ class Action(StrEnum):
     NEW_INPUT = "input.created"
     QUEUE = "run.queued"
     COMPLETE = "run.finished"
+    REGISTER = "transcript.registered"
+    SHARD = "transcript.shard"
+    INDEX = "transcript.indexed"
+    SEARCH = "transcript.searched"
 
 
 WRITERS = frozenset({Role.ADMIN, Role.OPERATOR})

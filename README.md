@@ -151,6 +151,43 @@ API 网关 `http://127.0.0.1:18268`。直接后端端口为 `19268`，数据库�
 }
 ```
 
+## 长抄本分片补入与词位检索
+
+长抄本单段最多两万词，按 `(episode, ordinal)` 登记。登记时先写总词数 `word_count`，之后分片按**起始词位**乱序补入，系统据此计算缺口。
+
+```bash
+# 1. 登记总词数
+POST /api/transcripts
+{"episode":"LX-300","ordinal":1,"speaker":"YAN","start_ms":0,"end_ms":90000,"word_count":1200}
+
+# 2. 任意顺序补入分片（start_word 为原稿一到词位）
+POST /api/transcripts/LX-300/1/shards
+{"start_word":801,"transcript":"..."}
+
+# 3. 查看覆盖与缺口；收齐前 index / search 返回 409 并列出缺口
+GET /api/transcripts/LX-300/1
+
+# 4. 收齐后建索引（幂等）
+POST /api/transcripts/LX-300/1/index
+
+# 5. 复用已建索引检索；命中按原稿词位给出，跨分片短语只报一次
+POST /api/transcripts/LX-300/1/searches
+{"terms":["river","watch"],"distances":[1]}
+
+# 6. 下载证据
+GET /api/transcript-searches/{id}/export
+```
+
+关键保证：
+
+- **缺口可查**：分片可乱序到达，`coverage.gaps` 按词位区间列出未覆盖的词；收齐且建好索引前 `ready_for_search` 为 false，检索返回 409。
+- **冲突整片拒收**：同一 `start_word` 并发补入而字词不同时，以 `(episode, ordinal, start_word)` 唯一约束与行锁串行化，先到者胜；后到者整片 409 拒收，不会写入任何词，也不会与已存数据混拼。
+- **重试不增副本**：相同 `start_word` 且逐词相同的分片按校验和识别为重复，`duplicate:true`、写入 0 词，不新增分片回执。
+- **不漏报**：`tsvector` 在 16383 词后丢弃词位，因此索引用 512 词、重叠 128 词的分块。每块词位完整保留，重叠保证跨界短语至少在一个块内完整可枚举；GIN 只挑选候选块，命中顺序与距离在 Python 中按原稿词位精确复核，不做整稿通读补漏。
+- **同段跨片只报一次 / 相邻两段分开查**：命中以原稿绝对词位去重；每个 `(episode, ordinal)` 独立索引与检索，相邻段不会拼接。
+
+`tsvector` 的词位上限（16383）以及分块参数都以常量写在 `backend/src/domain/longform.py`，并有断言保证重叠足以跨过最长短语跨度（6 词、5 个间距，最大 76 词位）。
+
 ## 目录与配置
 
 - `backend/src/domain/` 包含业务规格、输入、样本和机制实现。

@@ -10,7 +10,7 @@ from src.database import engine
 from src.domain.spec import TITLE
 from src.http_support import database_error, request_metadata
 from src.models import metadata
-from src.routes import auth, batches, runs, system
+from src.routes import auth, batches, longform, runs, system
 
 
 @asynccontextmanager
@@ -30,3 +30,5 @@ app.middleware("http")(request_metadata)
 app.add_exception_handler(SQLAlchemyError, database_error)
 for section in (system, auth, batches, runs):
     app.include_router(section.router)
+app.include_router(longform.router)
+app.include_router(longform.search_router)

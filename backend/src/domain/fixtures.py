@@ -19,3 +19,36 @@ SAMPLE = {
         {"code": "ALL-SHOWS", "terms": ["river", "watch"], "distances": [1]},
     ],
 }
+
+# A long-form transcript delivered as several out-of-order shards.  Total is
+# 1200 words; the same opening phrase appears twice, plus a phrase that crosses
+# the 512-word chunk boundary at word 512.
+LONG_WORDS = [
+    "harbor", "beacon", "tide", "signal", "anchor", "shore", "night", "watch",
+]
+
+
+def _long_tape() -> list[str]:
+    words = [LONG_WORDS[index % len(LONG_WORDS)] for index in range(1200)]
+    words[99:101] = ["river", "watch"]
+    words[510:513] = ["river", "evening", "watch"]
+    words[999:1001] = ["river", "watch"]
+    return words
+
+
+LONG_TAPE = _long_tape()
+LONG_SAMPLE = {
+    "episode": "LX-300",
+    "ordinal": 1,
+    "speaker": "YAN",
+    "start_ms": 0,
+    "end_ms": 90000,
+    "word_count": len(LONG_TAPE),
+    # Delivered out of order on purpose: the middle shard arrives first.
+    "shards": [
+        (401, LONG_TAPE[400:800]),
+        (1, LONG_TAPE[0:400]),
+        (801, LONG_TAPE[800:1200]),
+    ],
+    "search": {"terms": ["river", "watch"], "distances": [1]},
+}
